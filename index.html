@@ -365,7 +365,7 @@
     const total1 = s1.reduce((a, r) => a + r.jumlah, 0);
 
     const KB = /kurang(an)?\s*(bayar|pembayaran)/i;
-    const pks = s1.filter(r => pksLabels.has(r.cabang) || (opts.kurangAsuransi && r.cabang === 'ASURANSI' && KB.test((prevPks[r.faktur] || {}).ket || ''))).map((r, i) => {
+    const pks = s1.filter(r => pksLabels.has(r.cabang) || (prevPks[r.faktur] && prevPks[r.faktur].inPrev) || (opts.kurangAsuransi && r.cabang === 'ASURANSI' && KB.test((prevPks[r.faktur] || {}).ket || ''))).map((r, i) => {
       const m = (manual && manual[r.faktur]) || {}, p = prevPks[r.faktur] || {};
       const ket = 'ket' in m ? m.ket : (p.ket || '');
       const tg = 'tgl' in m ? m.tgl : (p.tgl || '');
@@ -422,7 +422,7 @@
       if (!f || !S(r[1]) || f === 'Faktur No.') continue;
       const cab = S(r[14]) || S(r[13]);
       const k = S(r[11]), ok = /^(lunas|tanda\s*terima)|pso|kurang(an)?\s*(bayar|pembayaran)/i.test(k);
-      o[f] = { ket: ok ? k : '', tgl: r[12] == null ? '' : r[12], cabang: cab };
+      o[f] = { ket: ok ? k : '', tgl: r[12] == null ? '' : r[12], cabang: cab, inPrev: true };
     }
     return o;
   }
@@ -433,7 +433,7 @@
       if (!r) continue;
       const f = S(r[0]);
       if (!f || /^faktur/i.test(f)) continue;
-      o[f] = { ket: S(r[1]), tgl: r[2] == null ? '' : r[2], cabang: (o[f] && o[f].cabang) || '' };
+      o[f] = { ket: S(r[1]), tgl: r[2] == null ? '' : r[2], cabang: (o[f] && o[f].cabang) || '', inPrev: !!(o[f] && o[f].inPrev) };
     }
     return o;
   }
