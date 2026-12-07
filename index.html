@@ -120,13 +120,13 @@
   body.locked > *:not(#login){display:none!important}
   #login{display:none;min-height:100vh;align-items:center;justify-content:center;background:#fff}
   body.locked #login{display:flex}
-  #login .lb{width:min(474px,88vw);text-align:center}
-  #login h2{font:700 26px 'Times New Roman',Georgia,serif;margin:0 0 22px;color:#111}
-  #login .f{position:relative;margin-bottom:16px}
-  #login input{width:100%;box-sizing:border-box;height:56px;border:1px solid #ddd;border-radius:14px;font:18px Arial,sans-serif;text-align:center;padding:0 52px;outline:none;background:#fff}
+  #login .lb{width:min(320px,86vw);text-align:center}
+  #login h2{font:700 20px 'Times New Roman',Georgia,serif;margin:0 0 16px;color:#111}
+  #login .f{position:relative;margin-bottom:10px}
+  #login input{width:100%;box-sizing:border-box;height:42px;border:1px solid #ddd;border-radius:10px;font:14px Arial,sans-serif;text-align:center;padding:0 40px;outline:none;background:#fff}
   #login input:focus{border-color:#2a4bd7}
-  #login .eye{position:absolute;right:16px;top:50%;transform:translateY(-50%);cursor:pointer;background:none;border:0;padding:4px;color:#666;display:flex}
-  #login button.go{width:100%;height:54px;border:0;border-radius:14px;background:#2a4bd7;color:#fff;font:700 20px Arial,sans-serif;cursor:pointer}
+  #login .eye{position:absolute;right:10px;top:50%;transform:translateY(-50%);cursor:pointer;background:none;border:0;padding:4px;color:#666;display:flex}
+  #login button.go{width:100%;height:42px;border:0;border-radius:10px;background:#2a4bd7;color:#fff;font:700 15px Arial,sans-serif;cursor:pointer}
   #login .er{color:#c0392b;font:14px Arial,sans-serif;min-height:20px;margin-top:10px}
 
   .srch{background:#fff;border:1px solid var(--line);border-bottom:none;padding:10px 18px;display:flex;align-items:center;gap:12px}
@@ -141,7 +141,7 @@
 <div id="login"><form class="lb" id="lgF" autocomplete="off">
   <h2>Audit Piutang</h2>
   <div class="f"><input id="lgN" type="text" placeholder="Nama" autocomplete="off"></div>
-  <div class="f"><input id="lgP" type="password" placeholder="Masukkan password" autocomplete="off"><button type="button" class="eye" id="lgE" aria-label="Tampilkan password"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  <div class="f"><input id="lgP" type="password" placeholder="Masukkan password" autocomplete="off"><button type="button" class="eye" id="lgE" aria-label="Tampilkan password"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
   <button class="go" type="submit">Masuk</button>
   <div class="er" id="lgR"></div>
 </form></div>
