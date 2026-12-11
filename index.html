@@ -420,7 +420,9 @@
       if (!r || S(r[0]) === 'Total:' || S(r[0]) === 'No') continue;
       const f = S(r[4]);
       if (!f || !S(r[1]) || f === 'Faktur No.') continue;
-      const cab = S(r[14]) || S(r[13]);
+      const okLbl = v => v && !/^#/.test(v) && !/^\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}$/.test(v);
+      const c13 = S(r[13]), c14 = S(r[14]);
+      const cab = okLbl(c13) ? c13 : (okLbl(c14) ? c14 : '');
       const k = S(r[11]), ok = /^(lunas|tanda\s*terima)|pso|kurang(an)?\s*(bayar|pembayaran)/i.test(k);
       o[f] = { ket: ok ? k : '', tgl: r[12] == null ? '' : r[12], cabang: cab, inPrev: true };
     }
@@ -829,13 +831,14 @@ $('popPdf').onclick = () => {
 };
 
 const TABS = ['data', 'db', 's1', 'pks', 'pri'];
+const allTag = () => { const p = state.db && state.db.asOf ? PL.fmtDate(state.db.asOf).split('/') : null, n = new Date(), z = v => String(v).padStart(2, '0'); return (p ? p[0] + p[1] + p[2].slice(2) : z(n.getDate()) + z(n.getMonth() + 1) + String(n.getFullYear()).slice(2)) + ' ' + z(n.getHours()) + z(n.getMinutes()); };
 const tabTag = () => state.db && state.db.asOf ? PL.fmtDate(state.db.asOf).split('/').reverse().join('-') : 'laporan';
 function exportPdf(scope) {
   try {
     if (scope === 'all') {
       let doc = null;
       TABS.forEach(k => { doc = makePdf(k, doc).doc; });
-      doc.save('Laporan Piutang ' + curB().name + ' - Semua tab ' + tabTag() + '.pdf');
+      doc.save('Laporan Piutang ' + curB().name + ' Semua tab ' + allTag() + '.pdf');
     } else {
       const { doc, name } = makePdf();
       doc.save('Laporan Piutang ' + curB().name + ' - ' + name + ' ' + tabTag() + '.pdf');
@@ -851,7 +854,7 @@ function exportXlsx(scope) {
   if (all || cur === 's1') XLSX.utils.book_append_sheet(wb, mkSheet('s1', r), 'Sheet1');
   if (all || cur === 'pks') XLSX.utils.book_append_sheet(wb, mkSheet('pks', r), 'PKS & Customer');
   if (all || cur === 'pri') XLSX.utils.book_append_sheet(wb, mkPri(r), 'Piutang Customer Pribadi');
-  XLSX.writeFile(wb, 'Laporan Piutang ' + curB().name + ' ' + (all ? 'Semua tab ' : wb.SheetNames[0] + ' ') + tabTag() + '.xlsx');
+  XLSX.writeFile(wb, 'Laporan Piutang ' + curB().name + ' ' + (all ? 'Semua tab ' + allTag() : wb.SheetNames[0] + ' ' + tabTag()) + '.xlsx');
 }
 document.querySelectorAll('.exp > button').forEach(b => b.onclick = e => { e.stopPropagation(); const m = b.nextElementSibling, on = m.classList.contains('on'); document.querySelectorAll('.exp .menu').forEach(x => x.classList.remove('on')); if (!on) m.classList.add('on'); });
 document.querySelectorAll('.exp .menu a').forEach(a => a.onclick = () => { document.querySelectorAll('.exp .menu').forEach(x => x.classList.remove('on')); (a.dataset.x === 'pdf' ? exportPdf : exportXlsx)(a.dataset.s); });
