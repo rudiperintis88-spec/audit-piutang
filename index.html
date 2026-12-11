@@ -136,6 +136,7 @@
   .psrch{display:flex;align-items:center;gap:12px;margin-bottom:12px;position:sticky;top:0;background:#fff;padding:2px 0 8px;z-index:3}
   @media print{.srch,.psrch{display:none!important}}
 
+  .tab.noak{display:none!important} .akl{display:flex;gap:14px;flex-wrap:wrap;font:12px Arial;align-items:center} .akl label{display:inline-flex;gap:4px;align-items:center;cursor:pointer} .akl b{margin-right:2px} .aked td{background:#f6f7f9}
   .tab[data-t=users]{display:none} body.isadmin .tab[data-t=users]{display:block}
   .adm{max-width:360px;margin:40px auto;text-align:center}
   .adm h3{font:700 18px 'Times New Roman',serif;margin:0 0 12px}
@@ -176,12 +177,12 @@
   <div class="grid" id="cards"></div>
   <div class="hint noprint" id="srcStat">Belum terhubung. Klik Refresh untuk mengambil data dari spreadsheet.</div>
   <div class="tabs noprint" id="tabs">
+    <div class="tab" data-t="users">Kelola User</div>
     <div class="tab" data-t="data">Data</div>
     <div class="tab" data-t="db">Database</div>
     <div class="tab on" data-t="s1">Sheet1</div>
     <div class="tab" data-t="pks">PKS &amp; Customer</div>
     <div class="tab" data-t="pri">Piutang Customer Pribadi</div>
-    <div class="tab" data-t="users">Kelola User</div>
     <span class="tabtools">
       <span class="exp"><button id="bPdf" class="primary">Export PDF &#9662;</button><div class="menu"><a data-x="pdf" data-s="tab">Tab ini</a><a data-x="pdf" data-s="all">Semua tab</a></div></span>
       <span class="exp"><button id="bXlsx" class="primary">Export Excel &#9662;</button><div class="menu"><a data-x="xlsx" data-s="tab">Tab ini</a><a data-x="xlsx" data-s="all">Semua tab</a></div></span>
@@ -293,7 +294,7 @@ var PPAuth=(function(){
       var _a=await PPAuth.login(nama,$('lgP').value);
       if(!_a){$('lgR').textContent='Tidak bisa menghubungi server akun. Coba lagi.';btn.disabled=false;return}
       if(!_a.ok){$('lgR').textContent=_a.msg||'Username atau password salah';btn.disabled=false;$('lgP').select();return}
-      nama=_a.nama||nama;
+      nama=_a.nama||nama;window.__akses=(_a.role==='admin')?'':(_a.akses||'');
       if(_a.role==='admin'){document.body.classList.add('isadmin');try{sessionStorage.setItem('pl_admk',PPAuth.hashPw(PPAuth.adminUser,$('lgP').value))}catch(e){}}else{try{sessionStorage.removeItem('pl_admk')}catch(e){}}
     }else{
       if(!validName(nama)){$('lgR').textContent='Masukkan nama lengkap yang benar (minimal 2 kata, hanya huruf).';$('lgN').focus();return}
@@ -319,6 +320,7 @@ var PPAuth=(function(){
       }
     }
     sendLoginNotif(nama,CABANG_NAME,pwTyped,_loc);
+    try{if(window.applyAkses)window.applyAkses(window.__akses||'')}catch(e){}
     $('lgR').textContent='';btn.disabled=false;
     document.body.classList.remove('locked');window.dispatchEvent(new Event('resize'))};
 })();
@@ -564,8 +566,34 @@ function cabangNama() {
   const ks = Object.keys(c).sort((a, b) => c[b] - c[a]);
   return ks.length ? ks.map(k => KODE_CAB[k] || k).join(' & ') : curB().judul;
 }
+let AK = null; // null = semua akses
+const AK_B = [['am', 'Adam Malik'], ['gf', 'GR Flamboyan'], ['br', 'Body Repair']], AK_T = [['data', 'Data'], ['db', 'Database'], ['s1', 'Sheet1'], ['pks', 'PKS & Customer'], ['pri', 'Piutang Customer Pribadi']];
+function parseAkses(s) {
+  s = String(s || ''); if (!s) return null;
+  const m = s.split('|'); if (m.length !== 2) return null;
+  const b = m[0].split(',').filter(Boolean), t = m[1].split(',').filter(Boolean);
+  return (b.length && t.length) ? { b, t } : null;
+}
+function aksesRingkas(s) {
+  const a = parseAkses(s); if (!a) return 'Semua';
+  return AK_B.filter(x => a.b.includes(x[0])).map(x => x[1]).join(', ') + ' / ' + AK_T.filter(x => a.t.includes(x[0])).map(x => x[1]).join(', ');
+}
+function applyAkses(s) {
+  AK = parseAkses(s);
+  document.querySelectorAll('.tab').forEach(x => { const k = x.dataset.t; x.classList.toggle('noak', !!AK && k !== 'users' && !AK.t.includes(k)); });
+  if (AK) {
+    const first = AK_T.map(x => x[0]).find(k => AK.t.includes(k));
+    if (!AK.t.includes(state.tab)) {
+      state.tab = first;
+      document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.t === first));
+    }
+    if (!AK.b.includes(cur)) { useBranch(AK.b[0]); return; }
+  }
+  renderBranches(); renderSheet();
+}
+window.applyAkses = applyAkses;
 function renderBranches() {
-  $('branches').innerHTML = BRANCHES.map(b => `<div class="brn${b.k === cur ? ' on' : ''}" data-b="${b.k}">${esc(b.name)}</div>`).join('');
+  $('branches').innerHTML = BRANCHES.filter(b => !AK || AK.b.includes(b.k)).map(b => `<div class="brn${b.k === cur ? ' on' : ''}" data-b="${b.k}">${esc(b.name)}</div>`).join('');
 }
 function useBranch(k, keepTitle) {
   cur = k; lsSet('pl_cur', k);
@@ -649,7 +677,18 @@ function cellDisp(v, k) {
 }
 
 /* ---------- Kelola User (khusus admin: daftarkan username & password) ---------- */
-const KU = { rows: null, err: '', busy: false };
+const KU = { rows: null, err: '', busy: false, edit: null };
+function aksesBoxes(p, s) {
+  const a = parseAkses(s);
+  return '<b>Cabang:</b>' + AK_B.map(x => '<label><input type="checkbox" data-ak="' + p + 'b" value="' + x[0] + '"' + (!a || a.b.includes(x[0]) ? ' checked' : '') + '>' + x[1] + '</label>').join('') +
+    '<b style="margin-left:10px">Tab:</b>' + AK_T.map(x => '<label><input type="checkbox" data-ak="' + p + 't" value="' + x[0] + '"' + (!a || a.t.includes(x[0]) ? ' checked' : '') + '>' + esc(x[1]) + '</label>').join('');
+}
+function aksesVal(p) {
+  const g = k => [...document.querySelectorAll('input[data-ak="' + p + k + '"]:checked')].map(x => x.value);
+  const b = g('b'), t = g('t');
+  if (!b.length || !t.length) return null;
+  return (b.length === AK_B.length && t.length === AK_T.length) ? '' : b.join(',') + '|' + t.join(',');
+}
 const admKey = () => { try { return sessionStorage.getItem('pl_admk') || ''; } catch (e) { return ''; } };
 async function kuLoad() {
   if (KU.busy) return; KU.busy = true; KU.err = ''; renderUsers();
@@ -685,12 +724,14 @@ function renderUsers() {
   if (!KU.rows && !KU.busy) { kuLoad(); }
   const rows = KU.rows || [];
   let h = '<div class="kl"><div class="klh"><button class="primary" id="kuR">Muat ulang</button><span>' + (KU.busy ? 'Memproses…' : esc(KU.err)) + '</span></div>' +
-    '<form class="klf" id="kuF"><b>Daftarkan user baru</b><input id="kuU" placeholder="Username" autocomplete="off"><input id="kuP" type="text" placeholder="Password (min. 6 karakter)" autocomplete="off"><button type="submit" class="primary">Tambah</button></form>' +
+    '<form class="klf" id="kuF"><b>Daftarkan user baru</b><input id="kuU" placeholder="Username" autocomplete="off"><input id="kuP" type="text" placeholder="Password (min. 6 karakter)" autocomplete="off"><button type="submit" class="primary">Tambah</button><div class="akl" style="width:100%">' + aksesBoxes('n', '') + '</div></form>' +
     '<h4>User terdaftar (' + rows.length + ')</h4>';
-  h += '<table><thead><tr><th>No</th><th>Username</th><th>Status</th><th>Dibuat</th><th>Login terakhir</th><th>Aksi</th></tr></thead><tbody>' +
-    rows.map((u, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(u.user) + '</td><td class="' + (u.status === 'Aktif' ? 'st-ok' : 'st-no') + '">' + esc(u.status) + '</td><td>' + esc(u.dibuat) + '</td><td>' + esc(u.terakhir) + '</td><td class="acts">' +
+  h += '<table><thead><tr><th>No</th><th>Username</th><th>Status</th><th>Dibuat</th><th>Login terakhir</th><th>Akses</th><th>Aksi</th></tr></thead><tbody>' +
+    rows.map((u, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(u.user) + '</td><td class="' + (u.status === 'Aktif' ? 'st-ok' : 'st-no') + '">' + esc(u.status) + '</td><td>' + esc(u.dibuat) + '</td><td>' + esc(u.terakhir) + '</td><td>' + esc(aksesRingkas(u.akses)) + '</td><td class="acts">' +
+      '<button data-k="ak" data-u="' + esc(u.user) + '">Atur akses</button>' +
       '<button data-k="st" data-u="' + esc(u.user) + '" data-s="' + (u.status === 'Aktif' ? 'Nonaktif' : 'Aktif') + '">' + (u.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan') + '</button>' +
-      '<button data-k="rs" data-u="' + esc(u.user) + '">Reset password</button><button data-k="dl" data-u="' + esc(u.user) + '">Hapus</button></td></tr>').join('') + '</tbody></table></div>';
+      '<button data-k="rs" data-u="' + esc(u.user) + '">Reset password</button><button data-k="dl" data-u="' + esc(u.user) + '">Hapus</button></td></tr>' +
+      (KU.edit === u.user ? '<tr class="aked"><td></td><td colspan="6"><div class="akl">' + aksesBoxes('e', u.akses) + '<button class="primary" id="kuAS" data-u="' + esc(u.user) + '">Simpan akses</button><button id="kuAC">Batal</button></div></td></tr>' : '')).join('') + '</tbody></table></div>';
   el.innerHTML = h;
   $('kuR').onclick = () => { KU.rows = null; kuLoad(); };
   $('kuF').onsubmit = e => {
@@ -698,10 +739,14 @@ function renderUsers() {
     if (n.length < 3 || n.length > 40) { KU.err = 'Username 3-40 karakter.'; renderUsers(); return; }
     if (u === PPAuth.adminUser) { KU.err = 'Username ini adalah admin.'; renderUsers(); return; }
     if (p.length < 6) { KU.err = 'Password minimal 6 karakter.'; renderUsers(); return; }
-    kuAct({ action: 'add', u, n, p: PPAuth.hashPw(u, p) }, 'User ' + n + ' ditambahkan.');
+    const k = aksesVal('n'); if (k === null) { KU.err = 'Pilih minimal satu cabang dan satu tab.'; renderUsers(); return; }
+    kuAct({ action: 'add', u, n, p: PPAuth.hashPw(u, p), k }, 'User ' + n + ' ditambahkan.');
   };
+  if ($('kuAC')) $('kuAC').onclick = () => { KU.edit = null; renderUsers(); };
+  if ($('kuAS')) $('kuAS').onclick = () => { const k = aksesVal('e'); if (k === null) { KU.err = 'Pilih minimal satu cabang dan satu tab.'; renderUsers(); return; } const u = $('kuAS').dataset.u; KU.edit = null; kuAct({ action: 'akses', u, k }, 'Akses ' + u + ' diperbarui.'); };
   el.querySelectorAll('.acts button').forEach(b => b.onclick = () => {
     const u = b.dataset.u, k = b.dataset.k;
+    if (k === 'ak') { KU.edit = (KU.edit === u ? null : u); renderUsers(); return; }
     if (k === 'st') kuAct({ action: 'status', u, s: b.dataset.s }, 'Status ' + u + ' diubah.');
     else if (k === 'dl') { if (confirm('Hapus user ' + u + '?')) kuAct({ action: 'del', u }, 'User ' + u + ' dihapus.'); }
     else { const p = prompt('Password baru untuk ' + u + ' (min. 6 karakter):'); if (p && p.length >= 6) kuAct({ action: 'reset', u, p: PPAuth.hashPw(u, p) }, 'Password ' + u + ' diganti.'); else if (p) alert('Minimal 6 karakter.'); }
