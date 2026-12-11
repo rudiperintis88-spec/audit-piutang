@@ -136,6 +136,7 @@
   .psrch{display:flex;align-items:center;gap:12px;margin-bottom:12px;position:sticky;top:0;background:#fff;padding:2px 0 8px;z-index:3}
   @media print{.srch,.psrch{display:none!important}}
 
+  .tab[data-t=users]{display:none} body.isadmin .tab[data-t=users]{display:block}
   .adm{max-width:360px;margin:40px auto;text-align:center}
   .adm h3{font:700 18px 'Times New Roman',serif;margin:0 0 12px}
   .adm input{width:100%;box-sizing:border-box;height:40px;border:1px solid #ddd;border-radius:10px;padding:0 14px;font:14px Arial;text-align:center;margin-bottom:10px}
@@ -289,6 +290,7 @@ var PPAuth=(function(){
       if(!_a){$('lgR').textContent='Tidak bisa menghubungi server akun. Coba lagi.';btn.disabled=false;return}
       if(!_a.ok){$('lgR').textContent=_a.msg||'Username atau password salah';btn.disabled=false;$('lgP').select();return}
       nama=_a.nama||nama;
+      if(_a.role==='admin'){document.body.classList.add('isadmin');try{sessionStorage.setItem('pl_admk',PPAuth.hashPw('admin',$('lgP').value))}catch(e){}}else{try{sessionStorage.removeItem('pl_admk')}catch(e){}}
     }else{
       if(!validName(nama)){$('lgR').textContent='Masukkan nama lengkap yang benar (minimal 2 kata, hanya huruf).';$('lgN').focus();return}
       if(h($('lgP').value)!==H){$('lgR').textContent='Password salah';$('lgP').select();return}
@@ -764,6 +766,7 @@ $('q').oninput = () => doFilter($('sheet'), $('q').value, $('qn'));
 
 $('tabs').onclick = e => {
   const t = e.target.closest('.tab'); if (!t) return;
+  if (t.dataset.t === 'users' && !document.body.classList.contains('isadmin')) return;
   state.tab = t.dataset.t;
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
   renderSheet();
