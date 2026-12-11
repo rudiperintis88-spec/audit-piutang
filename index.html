@@ -194,6 +194,7 @@
 
 <script>
 var PPAuth=(function(){
+  var ADMIN_USER='rudi zhang';
   var URL_USER='https://script.google.com/macros/s/AKfycbx4l_6hkn2PKKb2vHbR5eixvgxmNou0j13JPMzC8CiT4kRFxoK0no4JvRmngf5xtUz-rw/exec';   /* isi dengan URL web app Kelola_User.gs setelah di-deploy */
   function sha256(s){
     var u=unescape(encodeURIComponent(s)),b=[],i,j;
@@ -216,7 +217,8 @@ var PPAuth=(function(){
     }
     var o='';for(i=0;i<8;i++)o+=('00000000'+(H[i]>>>0).toString(16)).slice(-8);return o;
   }
-  function hashPw(user,pw){return sha256('pp|'+String(user||'').trim().toLowerCase()+'|'+pw)}
+  function norm(u){return String(u||'').trim().replace(/\s+/g,' ').toLowerCase()}
+  function hashPw(user,pw){return sha256('pp|'+norm(user)+'|'+pw)}
   function call(params){
     return new Promise(function(resolve){
       if(!URL_USER){resolve(null);return}
@@ -233,7 +235,9 @@ var PPAuth=(function(){
     sha256:sha256,
     hashPw:hashPw,
     call:call,
-    login:function(user,pw){return call({action:'login',u:String(user).trim().toLowerCase(),p:hashPw(user,pw)})}
+    norm:norm,
+    adminUser:ADMIN_USER,
+    login:function(user,pw){return call({action:'login',u:norm(user),p:hashPw(user,pw)})}
   };
 })();
 </script>
@@ -290,7 +294,7 @@ var PPAuth=(function(){
       if(!_a){$('lgR').textContent='Tidak bisa menghubungi server akun. Coba lagi.';btn.disabled=false;return}
       if(!_a.ok){$('lgR').textContent=_a.msg||'Username atau password salah';btn.disabled=false;$('lgP').select();return}
       nama=_a.nama||nama;
-      if(_a.role==='admin'){document.body.classList.add('isadmin');try{sessionStorage.setItem('pl_admk',PPAuth.hashPw('admin',$('lgP').value))}catch(e){}}else{try{sessionStorage.removeItem('pl_admk')}catch(e){}}
+      if(_a.role==='admin'){document.body.classList.add('isadmin');try{sessionStorage.setItem('pl_admk',PPAuth.hashPw(PPAuth.adminUser,$('lgP').value))}catch(e){}}else{try{sessionStorage.removeItem('pl_admk')}catch(e){}}
     }else{
       if(!validName(nama)){$('lgR').textContent='Masukkan nama lengkap yang benar (minimal 2 kata, hanya huruf).';$('lgN').focus();return}
       if(h($('lgP').value)!==H){$('lgR').textContent='Password salah';$('lgP').select();return}
@@ -670,7 +674,7 @@ function renderUsers() {
     el.innerHTML = '<form class="adm" id="admF"><h3>Kelola User</h3><input id="admP" type="password" placeholder="Password admin" autocomplete="off"><button type="submit">Buka</button><div class="er" id="admR"></div></form>';
     $('admF').onsubmit = async e => {
       e.preventDefault(); $('admR').textContent = 'Memeriksa…';
-      const k = PPAuth.hashPw('admin', $('admP').value), r = await PPAuth.call({ action: 'list', a: k });
+      const k = PPAuth.hashPw(PPAuth.adminUser, $('admP').value), r = await PPAuth.call({ action: 'list', a: k });
       if (!r) { $('admR').textContent = 'Tidak bisa menghubungi server akun.'; return; }
       if (!r.ok) { $('admR').textContent = 'Password admin salah'; $('admP').select(); return; }
       try { sessionStorage.setItem('pl_admk', k); } catch (x) {}
@@ -690,10 +694,11 @@ function renderUsers() {
   el.innerHTML = h;
   $('kuR').onclick = () => { KU.rows = null; kuLoad(); };
   $('kuF').onsubmit = e => {
-    e.preventDefault(); const u = $('kuU').value.trim().toLowerCase(), p = $('kuP').value;
-    if (!/^[a-z0-9._-]{3,30}$/.test(u)) { KU.err = 'Username 3-30 karakter: huruf, angka, titik, strip.'; renderUsers(); return; }
+    e.preventDefault(); const n = $('kuU').value.trim().replace(/\s+/g, ' '), u = PPAuth.norm(n), p = $('kuP').value;
+    if (n.length < 3 || n.length > 40) { KU.err = 'Username 3-40 karakter.'; renderUsers(); return; }
+    if (u === PPAuth.adminUser) { KU.err = 'Username ini adalah admin.'; renderUsers(); return; }
     if (p.length < 6) { KU.err = 'Password minimal 6 karakter.'; renderUsers(); return; }
-    kuAct({ action: 'add', u, p: PPAuth.hashPw(u, p) }, 'User ' + u + ' ditambahkan.');
+    kuAct({ action: 'add', u, n, p: PPAuth.hashPw(u, p) }, 'User ' + n + ' ditambahkan.');
   };
   el.querySelectorAll('.acts button').forEach(b => b.onclick = () => {
     const u = b.dataset.u, k = b.dataset.k;
