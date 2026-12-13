@@ -146,6 +146,7 @@
   .klh{display:flex;align-items:center;gap:12px;margin:0 0 10px;font:13px Arial;color:#6b7280}
   .klh h4{margin:14px 0 6px;font:700 14px Arial;color:#111}
   .st-ok{color:#0a7d33;font-weight:700} .st-no{color:#c0392b;font-weight:700} .st-wt{color:#b36b00;font-weight:700}
+  .pdov{position:fixed;inset:0;background:rgba(90,95,110,.55);display:flex;align-items:center;justify-content:center;z-index:99999} .pdbox{background:#fff;border-radius:16px;width:min(840px,92vw);padding:26px 27px 22px;box-shadow:0 10px 40px rgba(0,0,0,.2);font:16px Arial,sans-serif;color:#1f2937} .pdbox .pdt{margin:34px 0 28px;font-size:18px} .pdbox input{width:75%;max-width:100%;height:60px;border:1px solid #d5dae3;border-radius:14px;padding:0 18px;font:18px Arial,sans-serif;box-sizing:border-box} .pdbox .pde{color:#c0392b;font-size:13px;margin:8px 0 0;min-height:16px} .pdbox .pdb{display:flex;justify-content:flex-end;gap:12px;margin-top:6px} .pdbox .pdb button{height:52px;padding:0 20px;border-radius:12px;font:18px Arial,sans-serif;cursor:pointer;border:1px solid #d5dae3;background:#fff;color:#1f2937} .pdbox .pdb button.ok{background:#1f4e79;border-color:#1f4e79;color:#fff}
   .klf{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 6px;font:13px Arial} .klf input{height:36px;border:1px solid #d5d9e0;border-radius:8px;padding:0 10px;font:13px Arial}
   .acts button{margin-right:6px;height:28px;border:1px solid #d5d9e0;border-radius:6px;background:#fff;font:12px Arial;cursor:pointer}
   .kl pre{background:#f6f7f9;border:1px solid #e3e6ea;border-radius:8px;padding:10px;font:12px Consolas,monospace;white-space:pre-wrap;word-break:break-all}
@@ -692,6 +693,18 @@ function aksesVal(p) {
   const ex = g('x').length > 0;
   return (b.length === AK_B.length && t.length === AK_T.length && ex) ? '' : b.join(',') + '|' + t.join(',') + (ex ? '' : '|noexp');
 }
+function ppReset(u) { // dialog reset password (pengganti prompt bawaan browser)
+  const ov = document.createElement('div'); ov.className = 'pdov';
+  ov.innerHTML = '<div class="pdbox"><div class="pdt"><b>Reset password</b> — ' + esc(u) + '</div><input type="text" id="pdI" placeholder="Password baru (min. 6 karakter)" autocomplete="off"><div class="pde" id="pdE"></div><div class="pdb"><button id="pdC">Batal</button><button class="ok" id="pdO">OK</button></div></div>';
+  document.body.appendChild(ov);
+  const inp = ov.querySelector('#pdI'), close = () => { ov.remove(); document.removeEventListener('keydown', kd, true); };
+  const ok = () => { const p = inp.value; if (p.length < 6) { ov.querySelector('#pdE').textContent = 'Minimal 6 karakter.'; inp.focus(); return; } close(); kuAct({ action: 'reset', u, p: PPAuth.hashPw(u, p) }, 'Password ' + u + ' diganti.'); };
+  const kd = e => { if (e.key === 'Escape') close(); else if (e.key === 'Enter') ok(); };
+  document.addEventListener('keydown', kd, true);
+  ov.querySelector('#pdC').onclick = close; ov.querySelector('#pdO').onclick = ok;
+  ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+  setTimeout(() => inp.focus(), 30);
+}
 const admKey = () => { try { return sessionStorage.getItem('pl_admk') || ''; } catch (e) { return ''; } };
 async function kuLoad() {
   if (KU.busy) return; KU.busy = true; KU.err = ''; renderUsers();
@@ -752,7 +765,7 @@ function renderUsers() {
     if (k === 'ak') { KU.edit = (KU.edit === u ? null : u); renderUsers(); return; }
     if (k === 'st') kuAct({ action: 'status', u, s: b.dataset.s }, 'Status ' + u + ' diubah.');
     else if (k === 'dl') { if (confirm('Hapus user ' + u + '?')) kuAct({ action: 'del', u }, 'User ' + u + ' dihapus.'); }
-    else { const p = prompt('Password baru untuk ' + u + ' (min. 6 karakter):'); if (p && p.length >= 6) kuAct({ action: 'reset', u, p: PPAuth.hashPw(u, p) }, 'Password ' + u + ' diganti.'); else if (p) alert('Minimal 6 karakter.'); }
+    else ppReset(u);
   });
 }
 function renderSheet() { if (state.tab === 'users') { renderUsers(); doFilter($('sheet'), $('q').value, $('qn')); return; } renderSheet0(); doFilter($('sheet'), $('q').value, $('qn')); }
