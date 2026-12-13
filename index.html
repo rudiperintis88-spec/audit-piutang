@@ -570,16 +570,17 @@ let AK = null; // null = semua akses
 const AK_B = [['am', 'Adam Malik'], ['gf', 'GR Flamboyan'], ['br', 'Body Repair']], AK_T = [['data', 'Data'], ['db', 'Database'], ['s1', 'Sheet1'], ['pks', 'PKS & Customer'], ['pri', 'Piutang Customer Pribadi']];
 function parseAkses(s) {
   s = String(s || ''); if (!s) return null;
-  const m = s.split('|'); if (m.length !== 2) return null;
+  const m = s.split('|'); if (m.length < 2 || m.length > 3) return null;
   const b = m[0].split(',').filter(Boolean), t = m[1].split(',').filter(Boolean);
-  return (b.length && t.length) ? { b, t } : null;
+  return (b.length && t.length) ? { b, t, nx: m[2] === 'noexp' } : null; // nx = tidak boleh export
 }
 function aksesRingkas(s) {
   const a = parseAkses(s); if (!a) return 'Semua';
-  return AK_B.filter(x => a.b.includes(x[0])).map(x => x[1]).join(', ') + ' / ' + AK_T.filter(x => a.t.includes(x[0])).map(x => x[1]).join(', ');
+  return (a.nx ? '[Tanpa export] ' : '') + AK_B.filter(x => a.b.includes(x[0])).map(x => x[1]).join(', ') + ' / ' + AK_T.filter(x => a.t.includes(x[0])).map(x => x[1]).join(', ');
 }
 function applyAkses(s) {
   AK = parseAkses(s);
+  document.querySelectorAll('.exp').forEach(x => { x.style.display = (AK && AK.nx) ? 'none' : ''; });
   document.querySelectorAll('.tab').forEach(x => { const k = x.dataset.t; x.classList.toggle('noak', !!AK && k !== 'users' && !AK.t.includes(k)); });
   if (AK) {
     const first = AK_T.map(x => x[0]).find(k => AK.t.includes(k));
@@ -681,13 +682,15 @@ const KU = { rows: null, err: '', busy: false, edit: null };
 function aksesBoxes(p, s) {
   const a = parseAkses(s);
   return '<b>Cabang:</b>' + AK_B.map(x => '<label><input type="checkbox" data-ak="' + p + 'b" value="' + x[0] + '"' + (!a || a.b.includes(x[0]) ? ' checked' : '') + '>' + x[1] + '</label>').join('') +
-    '<b style="margin-left:10px">Tab:</b>' + AK_T.map(x => '<label><input type="checkbox" data-ak="' + p + 't" value="' + x[0] + '"' + (!a || a.t.includes(x[0]) ? ' checked' : '') + '>' + esc(x[1]) + '</label>').join('');
+    '<b style="margin-left:10px">Tab:</b>' + AK_T.map(x => '<label><input type="checkbox" data-ak="' + p + 't" value="' + x[0] + '"' + (!a || a.t.includes(x[0]) ? ' checked' : '') + '>' + esc(x[1]) + '</label>').join('') +
+    '<b style="margin-left:10px">Export:</b><label><input type="checkbox" data-ak="' + p + 'x" value="1"' + (!a || !a.nx ? ' checked' : '') + '>Boleh export (PDF &amp; Excel)</label>';
 }
 function aksesVal(p) {
   const g = k => [...document.querySelectorAll('input[data-ak="' + p + k + '"]:checked')].map(x => x.value);
   const b = g('b'), t = g('t');
   if (!b.length || !t.length) return null;
-  return (b.length === AK_B.length && t.length === AK_T.length) ? '' : b.join(',') + '|' + t.join(',');
+  const ex = g('x').length > 0;
+  return (b.length === AK_B.length && t.length === AK_T.length && ex) ? '' : b.join(',') + '|' + t.join(',') + (ex ? '' : '|noexp');
 }
 const admKey = () => { try { return sessionStorage.getItem('pl_admk') || ''; } catch (e) { return ''; } };
 async function kuLoad() {
@@ -1258,6 +1261,7 @@ const TABS = ['data', 'db', 's1', 'pks', 'pri'];
 const allTag = () => { const p = state.db && state.db.asOf ? PL.fmtDate(state.db.asOf).split('/') : null, n = new Date(), z = v => String(v).padStart(2, '0'); return (p ? p[0] + p[1] + p[2].slice(2) : z(n.getDate()) + z(n.getMonth() + 1) + String(n.getFullYear()).slice(2)) + ' ' + z(n.getHours()) + z(n.getMinutes()); };
 const tabTag = () => state.db && state.db.asOf ? PL.fmtDate(state.db.asOf).split('/').reverse().join('-') : 'laporan';
 function exportPdf(scope) {
+  if (AK && AK.nx) { alert('Akun ini tidak diizinkan untuk export.'); return; }
   if (state.tab === 'users' && scope !== 'all') { alert('Tab Kelola User tidak bisa diexport.'); return; }
   try {
     if (scope === 'all') {
@@ -1271,6 +1275,7 @@ function exportPdf(scope) {
   } catch (e) { alert('Gagal membuat PDF: ' + e.message); }
 }
 function exportXlsx(scope) {
+  if (AK && AK.nx) { alert('Akun ini tidak diizinkan untuk export.'); return; }
   if (state.tab === 'users' && scope !== 'all') { alert('Tab Kelola User tidak bisa diexport.'); return; }
   const r = state.res, wb = XLSX.utils.book_new();
   const audit = scope === 'audit', all = scope === 'all' || audit, cur = state.tab; // audit = Periksa piutang (rumus LPK); all = Semua tab sesuai dashboard
