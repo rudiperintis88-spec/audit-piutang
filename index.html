@@ -363,11 +363,23 @@ var PPAuth=(function(){
   const S = v => (v == null ? '' : String(v).trim());
 
   /* ---- baca Database (array of arrays) ---- */
+  /* posisi kolom dicari dari JUDUL kolom (baris judul "No ..."), bukan posisi tetap */
+  const HDR_KEYS = { no: ['no'], cust: ['nocust', 'nocustomer', 'kodecust'], plat: ['namadebitur', 'debitur', 'nopolisi'], faktur: ['fakturno', 'nofaktur', 'faktur'], top: ['top'], jto: ['tgljto', 'tgljatuhtempo', 'jto'], jumlah: ['jumlah', 'nilai'], giro: ['giro', 'chequegiro'], sa: ['sa'] };
+  function mapHeader(row) {
+    const m = { no: 0, cust: 1, plat: 2, faktur: 3, top: 4, jto: 5, jumlah: 6, giro: 7, sa: 8 }, seen = {};
+    (row || []).forEach((v, c) => {
+      const k = String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9]/g, '');
+      for (const key in HDR_KEYS) if (!seen[key] && HDR_KEYS[key].indexOf(k) >= 0) { m[key] = c; seen[key] = 1; break; }
+    });
+    return m;
+  }
+  function parseGiro(v) { const t = S(v); if (t === '') return ''; return (typeof v === 'number' || /^-?[\d.,\s]+$/.test(t)) ? parseNum(v) : t; }
   function parseDatabase(rows) {
-    const out = []; let cur = '', dbTotal = null, asOf = null;
+    const out = []; let cur = '', dbTotal = null, asOf = null, ix = mapHeader(null);
     for (const row of rows) {
       if (!row) continue;
-      const a = row[0], d = row[3];
+      if (S(row[0]) === 'No') { ix = mapHeader(row); continue; }
+      const a = row[ix.no], d = row[ix.faktur];
       if (S(a) === 'No') continue;
       if (S(d) === '' && !/^(sub\s*)?total/i.test(S(a))) {
         let f = null;
@@ -376,8 +388,8 @@ var PPAuth=(function(){
       }
       const isNo = (typeof a === 'number' && Number.isInteger(a) && a < 100000) || /^\d{1,6}$/.test(S(a));
       if (isNo && S(d) !== '') {
-        out.push({ no: +a, cust: S(row[1]), plat: S(row[2]), faktur: S(d),
-          top: parseNum(row[4]), jto: parseDate(row[5]), jumlah: parseNum(row[6]), giro: S(row[7]), sa: S(row[8]), namaCust: cur });
+        out.push({ no: +a, cust: S(row[ix.cust]), plat: S(row[ix.plat]), faktur: S(d),
+          top: parseNum(row[ix.top]), jto: parseDate(row[ix.jto]), jumlah: parseNum(row[ix.jumlah]), giro: parseGiro(row[ix.giro]), sa: S(row[ix.sa]), namaCust: cur });
       } else if (typeof a === 'string' && S(a)) {
         const t = S(a);
         if (/^sub\s*total/i.test(t)) continue;
@@ -524,7 +536,7 @@ var PPAuth=(function(){
     }
     return o;
   }
-  const api = { mergeUpdate, parsePrevPks, parsePrevPri, build, parseDatabase, parseDate, parseNum, fmtDate, fmtDateLong, serToYMD, ymdToSer, monthLabel, PKS_LABELS_DEFAULT };
+  const api = { mergeUpdate, parsePrevPks, parsePrevPri, build, parseDatabase, mapHeader, parseDate, parseNum, fmtDate, fmtDateLong, serToYMD, ymdToSer, monthLabel, PKS_LABELS_DEFAULT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PL = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -650,16 +662,22 @@ const COLS = ['No', 'No.Cust', 'Nama Debitur', 'No Polisi', 'Faktur No.', 'TOP',
 
 function rowCells(r) {
   const ket = r.ket !== undefined ? `<td>${esc(r.ket)}</td><td class="c">${r.tgl ? PL.fmtDate(r.tgl) : ''}</td>` : `<td></td><td></td>`;
-  return `<td class="c">${r.n != null ? r.n : r.no}</td><td>${esc(r.cust)}</td><td>${esc(r.nama)}</td><td>${esc(r.plat)}</td><td>${esc(r.faktur)}</td><td class="c">${esc(r.top)}</td><td class="c">${PL.fmtDate(r.jto)}</td><td class="r">${fmt(r.jumlah)}</td><td>${esc(r.giro)}</td><td>${esc(r.sa)}</td><td>${esc(r.namaSA)}</td>${ket}<td>${esc(r.cabang)}</td>${HASPKB ? `<td>${esc(r.pkb)}</td>` : ''}`;
+  return `<td class="c">${r.n != null ? r.n : r.no}</td><td>${esc(r.cust)}</td><td>${esc(r.nama)}</td><td>${esc(r.plat)}</td><td>${esc(r.faktur)}</td><td class="c">${esc(r.top)}</td><td class="c">${PL.fmtDate(r.jto)}</td><td class="r">${fmt(r.jumlah)}</td><td class="r">${typeof r.giro === 'number' ? (r.giro ? fmt(r.giro) : '') : esc(r.giro)}</td><td>${esc(r.sa)}</td><td>${esc(r.namaSA)}</td>${ket}<td>${esc(r.cabang)}</td>${HASPKB ? `<td>${esc(r.pkb)}</td>` : ''}`;
 }
 function isoDate(s) { const [y, m, d] = PL.serToYMD(s); return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
 function thead() { return '<tr>' + (HASPKB ? COLS : COLS.slice(0, -1)).map(c => `<th>${c}</th>`).join('') + '</tr>'; }
 
-function dbHeads() { const h = state.dbRows && state.dbRows[0]; return (h && String(h[0]).trim() === 'No') ? h.slice(0, 9).map(x => x == null ? '' : String(x)) : ['No', 'No.Cust', 'Nama Debitur', 'Faktur No.', 'TOP', 'Tgl.Jto', 'Jumlah', 'Giro', 'S A']; }
+function dbHeads() {
+  const h = state.dbRows && state.dbRows[0];
+  if (!(h && String(h[0]).trim() === 'No')) return ['No', 'No.Cust', 'Nama Debitur', 'Faktur No.', 'TOP', 'Tgl.Jto', 'Jumlah', 'Giro', 'S A'];
+  const m = PL.mapHeader(h); let n = 9; for (const k in m) n = Math.max(n, m[k] + 1);
+  return h.slice(0, n).map(x => x == null ? '' : String(x));
+}
+function dbConv(heads) { return heads.map(x => { const k = String(x).toLowerCase().replace(/[^a-z0-9]/g, ''); return k === 'tgljto' ? 'd' : (k === 'jumlah' || k === 'giro') ? 'n' : null; }); }
 function rawSpec(tab) {
   if (tab === 'db') {
     const rows = (state.dbRows || []).slice(1).filter(r => r && r.some(c => c != null && String(c).trim() !== ''));
-    return { heads: dbHeads(), rows, conv: [null, null, null, null, null, 'd', 'n'], noIdx: true, note: 'Sumber: ' + state.src + ' | sheet Database, judul kolom sesuai sumber' };
+    return { heads: dbHeads(), rows, conv: dbConv(dbHeads()), noIdx: true, note: 'Sumber: ' + state.src + ' | sheet Database, judul kolom sesuai sumber' };
   }
   if (tab === 'data') return { heads: state.dataHead, rows: state.data, conv: null, noIdx: true, note: 'Sumber: ' + state.src + ' | sheet Data (master Ket/Cabang dan Kode SA)' };
   if (tab === 'prev') return { heads: ['No', 'No.Cust', 'Nama Debitur', 'No Polisi', 'Faktur No.', 'TOP', 'Tgl.Jto', 'Jumlah', 'Giro', 'S A', 'Nama SA', 'Keterangan', 'Tgl TTD', '', 'Cabang'], rows: state.rawPrev || [], conv: [null, null, null, null, null, null, 'd', 'n'], noIdx: true, note: 'Sumber: sheet Data Sebelumnya | Keterangan, Tgl TTD, Cabang yang terisi dipakai melengkapi PKS & Customer dan Piutang Customer Pribadi' };
@@ -1202,7 +1220,7 @@ function makePdf(tabIn, docIn) {
   if (tab === 's1' || tab === 'pks') {
     const isP = tab === 'pks', rows = isP ? r.pks : r.s1;
     name = isP ? 'PKS & Customer' : 'Sheet1'; lines = ['BERITA ACARA', state.title]; const hp = r.nPkb > 0; head = [hp ? COLS : COLS.slice(0, -1)];
-    body = rows.map(x => [isP ? x.n : x.no, x.cust, x.nama, x.plat, x.faktur, x.top, PL.fmtDate(x.jto), fmt(x.jumlah), x.giro, x.sa, x.namaSA, isP ? x.ket : '', isP && x.tgl ? PL.fmtDate(x.tgl) : '', x.cabang, ...(hp ? [x.pkb] : [])]);
+    body = rows.map(x => [isP ? x.n : x.no, x.cust, x.nama, x.plat, x.faktur, x.top, PL.fmtDate(x.jto), fmt(x.jumlah), typeof x.giro === 'number' ? (x.giro ? fmt(x.giro) : '') : x.giro, x.sa, x.namaSA, isP ? x.ket : '', isP && x.tgl ? PL.fmtDate(x.tgl) : '', x.cabang, ...(hp ? [x.pkb] : [])]);
     body.push([{ content: 'Total:', colSpan: 7, styles: { fontStyle: 'bold' } }, { content: fmt(isP ? r.totalPks : r.total1), styles: { fontStyle: 'bold', halign: 'right' } }, { content: '', colSpan: hp ? 7 : 6 }]);
     const w = hp ? [22, 52, 96, 50, 78, 20, 42, 48, 18, 44, 68, 52, 42, 66, 66] : [24, 56, 110, 56, 88, 22, 46, 54, 20, 50, 76, 70, 48, 80];
     const sc = (doc.internal.pageSize.getWidth() - 40) / w.reduce((a, b) => a + b, 0);
