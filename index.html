@@ -465,8 +465,8 @@ var PPAuth=(function(){
     for (const r of pks) {
       const mi = monthIdxFromFaktur(r.faktur) || 0;
       const key = mi + '|' + r.cust;
-      if (!groups.has(key)) groups.set(key, { mi, cust: r.cust, nama: r.nama, n: r.n, total: 0, rows: [] });
-      const g = groups.get(key); g.total += r.jumlah; g.rows.push(r);
+      if (!groups.has(key)) groups.set(key, { mi, cust: r.cust, nama: r.nama, n: r.n, total: 0, giro: 0, rows: [] });
+      const g = groups.get(key); g.total += r.jumlah; g.giro += (typeof r.giro === 'number' ? r.giro : 0); g.rows.push(r);
     }
     const list = [...groups.values()];
     for (const g of list) g.note = groupNote(g, psoByPkb);
@@ -474,11 +474,11 @@ var PPAuth=(function(){
     const sections = [];
     for (const g of list) {
       let s = sections[sections.length - 1];
-      if (!s || s.mi !== g.mi) { s = { mi: g.mi, title: 'Piutang ' + (g.mi ? monthLabel(g.mi) : '(bulan tidak terbaca)'), items: [], total: 0 }; sections.push(s); }
+      if (!s || s.mi !== g.mi) { s = { mi: g.mi, title: 'Piutang ' + (g.mi ? monthLabel(g.mi) : '(bulan tidak terbaca)'), items: [], total: 0, giro: 0 }; sections.push(s); }
       if (!g.note && prevPri[s.title + '|' + g.cust]) { g.note = prevPri[s.title + '|' + g.cust]; g.notePrev = true; }
-      s.items.push(g); s.total += g.total;
+      s.items.push(g); s.total += g.total; s.giro += g.giro;
     }
-    return { s1, total1, pks, totalPks, sections, grandTotal: list.reduce((a, g) => a + g.total, 0),
+    return { s1, total1, pks, totalPks, sections, grandTotal: list.reduce((a, g) => a + g.total, 0), grandGiro: list.reduce((a, g) => a + g.giro, 0),
       missSA: [...missSA], nCabPrev, nPrevKet: pks.filter(r => r.fromPrev).length, nPkb: s1.filter(r => r.pkb).length, newCust: [...newCust.entries()].map(([k, v]) => ({ cust: k, nama: v })),
       labels: [...new Set(s1.map(r => r.cabang))].sort() };
   }
@@ -803,11 +803,11 @@ function renderSheet0() {
     h = `<table style="max-width:1000px"><thead><tr><th>No Customer</th><th>Nama Customer</th><th>Nilai</th><th>Giro</th><th>Keterangan</th></tr></thead><tbody>`;
     r.sections.forEach((s, i) => {
       h += `<tr class="sec"><td colspan="5">${esc(s.title)}</td></tr>`;
-      s.items.forEach(g => h += `<tr><td>${esc(g.cust)}</td><td>${esc(g.nama)}</td><td class="r">${fmt(g.total)}</td><td class="c">-</td><td>${esc(g.note)}</td></tr>`);
-      h += `<tr class="tot"><td></td><td>Total</td><td class="r">${fmt(s.total)}</td><td class="c">-</td><td></td></tr>`;
+      s.items.forEach(g => h += `<tr><td>${esc(g.cust)}</td><td>${esc(g.nama)}</td><td class="r">${fmt(g.total)}</td><td class="r">${g.giro ? fmt(g.giro) : '-'}</td><td>${esc(g.note)}</td></tr>`);
+      h += `<tr class="tot"><td></td><td>Total</td><td class="r">${fmt(s.total)}</td><td class="r">${s.giro ? fmt(s.giro) : '-'}</td><td></td></tr>`;
       if (i < r.sections.length - 1) h += `<tr class="gap"><td colspan="5"></td></tr>`;
     });
-    h += `<tr class="tot"><td></td><td>Grand Total</td><td class="r">${fmt(r.grandTotal)}</td><td class="c">-</td><td></td></tr></tbody></table>`;
+    h += `<tr class="tot"><td></td><td>Grand Total</td><td class="r">${fmt(r.grandTotal)}</td><td class="r">${r.grandGiro ? fmt(r.grandGiro) : '-'}</td><td></td></tr></tbody></table>`;
   }
   $('sheet').innerHTML = h;
 }
@@ -1073,11 +1073,11 @@ function mkPri(r, chk) {
   const A = [['No Customer', 'Nama Customer', 'Nilai', 'Giro', 'Keterangan']], fm = [], kd = ['hdr'];
   r.sections.forEach((s, i) => {
     A.push([s.title]); kd.push('sec');
-    s.items.forEach(g => { fm.push({ row: A.length + 1, g }); A.push([g.cust, g.nama, g.total, 0, g.note]); kd.push('item'); });
-    A.push(['', 'Total', s.total, 0]); kd.push('tot');
+    s.items.forEach(g => { fm.push({ row: A.length + 1, g }); A.push([g.cust, g.nama, g.total, g.giro || 0, g.note]); kd.push('item'); });
+    A.push(['', 'Total', s.total, s.giro || 0]); kd.push('tot');
     if (i < r.sections.length - 1) { A.push([]); A.push([]); kd.push('gap', 'gap'); }
   });
-  A.push(['', 'Grand Total', r.grandTotal, 0]); kd.push('gt');
+  A.push(['', 'Grand Total', r.grandTotal, r.grandGiro || 0]); kd.push('gt');
   const ws = XLSX.utils.aoa_to_sheet(A);
   const ACC = '_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_);_(@_)';
   for (let i = 2; i <= A.length; i++) { const c = ws['C' + i]; if (c && typeof c.v === 'number') c.z = '#,##0'; const d = ws['D' + i]; if (d && typeof d.v === 'number') d.z = ACC; }
@@ -1089,7 +1089,7 @@ function mkPri(r, chk) {
   if (chk) { // baris pemeriksaan: Grand Total dikurangi total sheet PKS/Per Customer (harus 0)
     const g = A.length, n = g + 1, q = "'" + chk.name + "'!";
     ws['C' + n] = { t: 'n', v: r.grandTotal - r.totalPks, f: 'C' + g + '-' + q + 'H' + chk.tot, z: ACC };
-    ws['D' + n] = { t: 'n', v: 0, f: 'D' + g + '-' + q + 'I' + chk.tot, z: ACC };
+    ws['D' + n] = { t: 'n', v: (r.grandGiro || 0) - r.pks.reduce((a, x) => a + (typeof x.giro === 'number' ? x.giro : 0), 0), f: 'D' + g + '-' + q + 'I' + chk.tot, z: ACC };
     const rg = XLSX.utils.decode_range(ws['!ref']); rg.e.r = Math.max(rg.e.r, n - 1); ws['!ref'] = XLSX.utils.encode_range(rg);
   }
   ws['!cols'] = [{ wch: 22 }, { wch: 42 }, { wch: 16 }, { wch: 6 }, { wch: 42 }];
@@ -1230,11 +1230,11 @@ function makePdf(tabIn, docIn) {
     name = 'Piutang Customer Pribadi'; lines = ['Piutang Customer Pribadi', state.title]; head = [['No Customer', 'Nama Customer', 'Nilai', 'Giro', 'Keterangan']];
     r.sections.forEach((s, i) => {
       body.push([{ content: s.title, colSpan: 5, styles: { fontStyle: 'bold', fontSize: 10, fillColor: [232, 240, 252], textColor: 20 } }]);
-      s.items.forEach(g => body.push([g.cust, g.nama, { content: fmt(g.total), styles: { halign: 'right' } }, '-', g.note]));
-      body.push(['', { content: 'Total', styles: { fontStyle: 'bold' } }, { content: fmt(s.total), styles: { fontStyle: 'bold', halign: 'right' } }, '-', '']);
+      s.items.forEach(g => body.push([g.cust, g.nama, { content: fmt(g.total), styles: { halign: 'right' } }, { content: g.giro ? fmt(g.giro) : '-', styles: { halign: 'right' } }, g.note]));
+      body.push(['', { content: 'Total', styles: { fontStyle: 'bold' } }, { content: fmt(s.total), styles: { fontStyle: 'bold', halign: 'right' } }, { content: s.giro ? fmt(s.giro) : '-', styles: { fontStyle: 'bold', halign: 'right' } }, '']);
       if (i < r.sections.length - 1) body.push([{ content: '', colSpan: 5, styles: { minCellHeight: 8, fillColor: [255, 255, 255], lineWidth: 0 } }]);
     });
-    body.push(['', { content: 'Grand Total', styles: { fontStyle: 'bold' } }, { content: fmt(r.grandTotal), styles: { fontStyle: 'bold', halign: 'right' } }, '-', '']);
+    body.push(['', { content: 'Grand Total', styles: { fontStyle: 'bold' } }, { content: fmt(r.grandTotal), styles: { fontStyle: 'bold', halign: 'right' } }, { content: r.grandGiro ? fmt(r.grandGiro) : '-', styles: { fontStyle: 'bold', halign: 'right' } }, '']);
     [90, 230, 80, 30, 250].forEach((v, i) => colStyles[i] = { cellWidth: v }); colStyles[2].halign = 'right';
   } else {
     name = { db: 'Database', data: 'Data', prev: 'Data Sebelumnya' }[tab]; lines = [name]; head = [sp.heads];
