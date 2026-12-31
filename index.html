@@ -875,7 +875,7 @@ const ST = {
   sub: { font: { name: 'Times New Roman', sz: 12 } },
   none: { font: FA10 }
 };
-const F_AC = '_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_);_(@_)', F_JTO = '\\ dd/mm/yyyy', F_PEL = 'dd/mm/yyyy;@', F_TTD = 'mm-dd-yy';
+const F_AC = '_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_);_(@_)', F_JTO = '\\ dd/mm/yyyy', F_PEL = 'dd/mm/yyyy;@', F_TTD = 'dd/mm/yyyy';
 function xcell(ws, addr, st, z) { let c = ws[addr]; if (!c) c = ws[addr] = { t: 's', v: '' }; c.s = Object.assign({}, st); if (z) c.z = z; return c; } // salinan: pustaka mengisi numFmt ke objek gaya
 // lebar kolom mengikuti contoh Excel tiap cabang
 const XW = {
@@ -1046,7 +1046,7 @@ function mkSheet(kind, r, lpk) {
         ws['C' + i].f = 'IF($S' + i + '="T",REPT(" ",' + padT + ')&"Total:",' + ws['C' + i].f.replace(/^IF\(ISNUMBER\(\$S\d+\),/, 'IF(ISNUMBER($S' + i + '),').replace(/^/, '') + ')';
         ws['O' + i] = { t: 's', v: '', f: 'IF(ISNUMBER($S' + i + '),IFERROR(VLOOKUP(E' + i + ",'Laporan LPK'!B:C,2,FALSE),\"\"),\"\")", s: Object.assign({}, ST.plain), z: 'dd/mm/yyyy;@' };
         ws['L' + i] = { t: 's', v: '', f: 'IF(O' + i + '="","","Lunas LPK "&TEXT(DAY(O' + i + '),"00")&"/"&TEXT(MONTH(O' + i + '),"00")&"/"&YEAR(O' + i + '))', s: Object.assign({}, ST.plain) };
-        ws['M' + i] = { t: 's', v: '', s: Object.assign({}, ST.plain) };
+        ws['M' + i] = { t: 's', v: '', s: Object.assign({}, ST.plain), z: F_TTD };
       }
       const kS = '$S' + f0, isT = kS + '="T"', isD = 'AND(' + kS + '<>"",' + kS + '<>"T")', rg = (a, b) => a + f0 + ':' + b + fl;
       ws['!cf'] = [{ ref: rg('A', 'A'), rules: [[isT, 3], [isD, 1]] }, { ref: rg('B', 'F'), rules: [[isT, 4], [isD, 1]] }, { ref: rg('G', 'G'), rules: [[isT, 5], [isD, 1]] }, { ref: rg('H', 'M'), rules: [[isT, 0], [isD, 1]] }];
